@@ -4,11 +4,11 @@ COPY --from=ghcr.io/astral-sh/uv:latest /uv /usr/local/bin/uv
 
 WORKDIR /app
 
-COPY pyproject.toml README.md ./
+COPY pyproject.toml uv.lock README.md ./
 COPY src/ ./src/
 
-RUN uv venv /app/.venv && \
-    uv pip install --python /app/.venv/bin/python .
+# Install exactly what uv.lock pins, so an audit of the lockfile covers the running image.
+RUN uv sync --frozen --no-dev --no-editable
 
 FROM python:3.12-slim AS runtime
 
