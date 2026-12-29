@@ -123,7 +123,7 @@ Every write tool is marked destructive and defaults to `dry_run=True`.
 | `network_list_content_filters` | CyberSecure content-filter profiles: categories, scope, allow/block lists |
 | `network_update_content_filter` | Add/remove allow- or block-list domains, change categories, on/off |
 | `network_get_security_settings` | IPS/IDS, ad blocking, honeypot and region-blocking settings |
-| `network_update_setting` | Change fields of a controller setting (`ips`, `usg`, …) with diff + read-back |
+| `network_update_setting` | Change fields of a controller setting (`ips`, `usg`, …) with diff + read-back; creates `country` and `locale` where a site lacks them |
 | `network_list_security_events` | IPS threats or all SECURITY events from the v2 system log |
 | `network_list_nat_rules` | DNAT / SNAT / masquerade rules |
 | `network_create_nat_rule` / `network_update_nat_rule` / `network_delete_nat_rule` | Manage NAT rules (e.g. an NTP or DNS redirect) |

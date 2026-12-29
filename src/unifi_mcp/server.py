@@ -4,6 +4,7 @@ import base64
 import json
 import logging
 import os
+import re
 import sys
 import time
 from collections.abc import AsyncIterator
@@ -1931,6 +1932,23 @@ async def network_get_security_settings(
         return _network_error_response(e)
 
 
+# Settings a site can lack (the controller then uses its own default) and that may be
+# created. Each has exactly one field, so a typo cannot create a half-filled setting.
+_CREATABLE_SETTINGS = {"country": ("code", r"\d{1,3}"), "locale": ("timezone", r"[A-Za-z_]+(/[A-Za-z0-9_+-]+)*")}
+
+
+def _new_setting_error(key: str, changes: dict) -> str | None:
+    """Why this missing setting may not be created, or None when it may."""
+    if key not in _CREATABLE_SETTINGS:
+        return "it can only be changed where it exists"
+    field, pattern = _CREATABLE_SETTINGS[key]
+    if set(changes) != {field}:
+        return f"creating it takes exactly one field: {field}"
+    if not isinstance(changes[field], str) or not re.fullmatch(pattern, changes[field]):
+        return f"{field} is not valid"
+    return None
+
+
 @mcp.tool(annotations=DESTRUCTIVE)
 async def network_update_setting(
     site_id: str,
@@ -1945,7 +1963,13 @@ async def network_update_setting(
     sent back unchanged. Use network_get_security_settings first to see the
     exact field names on this version. Defaults to a dry run.
 
+    "country" and "locale" are created when the site does not have them yet
+    (the site then runs on the controller default, for WiFi the US channels).
+    Changing the country restarts the radios of that site for a moment.
+
     Examples:
+        key="country", changes_json='{"code": "528"}'
+        key="locale", changes_json='{"timezone": "Europe/Amsterdam"}'
         key="ips", changes_json='{"ips_mode": "ips"}'
         key="ips", changes_json='{"ad_blocking_enabled": false}'
         key="usg", changes_json='{"geo_ip_filtering_enabled": true,
@@ -1968,7 +1992,17 @@ async def network_update_setting(
         settings = await client.legacy_get_settings(site_name)
         cur = next((s for s in settings if s.get("key") == key), None)
         if cur is None:
-            return f"Error: no setting '{key}' on site {site_name}"
+            reason = _new_setting_error(key, changes)
+            if reason:
+                return f"Error: no setting '{key}' on site {site_name}; {reason}"
+            summary = f"New setting '{key}' on site {site_name}:\n{_diff({}, changes)}"
+            if dry_run:
+                return f"DRY RUN (nothing changed)\n{summary}"
+            await client.legacy_create_setting(site_name, key, changes)
+            after = next((s for s in await client.legacy_get_settings(site_name) if s.get("key") == key), {})
+            ignored = sorted(k for k, v in changes.items() if after.get(k) != v)
+            tail = f"\nWarning: not stored as sent: {ignored}" if ignored else "\nVerified by read-back."
+            return f"Applied. {summary}{tail}"
         unknown = sorted(k for k in changes if k not in cur)
         new = {**cur, **changes}
         summary = f"Setting '{key}' on site {site_name}:\n{_diff(cur, new)}"
