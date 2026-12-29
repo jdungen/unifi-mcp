@@ -747,6 +747,12 @@ class NetworkClient:
             "PUT", f"/s/{site_name}/rest/setting/{key}/{setting_id}", json_body=body
         )
 
+    async def legacy_create_setting(
+        self, site_name: str, key: str, body: dict[str, Any]
+    ) -> list[dict[str, Any]]:
+        """Store a setting that the site does not have yet."""
+        return await self._legacy("POST", f"/s/{site_name}/set/setting/{key}", json_body=body)
+
     async def legacy_update_network(
         self, site_name: str, network_id: str, body: dict[str, Any]
     ) -> list[dict[str, Any]]:
